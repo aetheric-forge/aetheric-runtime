@@ -40,6 +40,7 @@ public sealed class WebModuleConsumerTests : IDisposable
         var delivery = await provisioner.ProvisionAsync(record, roots, default);
         Assert.Equal(ConsumerDeliveryStatus.Ready, delivery.Status);
         var first = output.Configuration!;
+        if (module == "world-forge") Assert.Equal(record.RequestId, first.ProvisioningRequestId);
         Assert.True(WebModuleConsumerProfiles.RequiredSettings(module).SetEquals(first.Settings.Keys));
         Assert.DoesNotContain("root-secret", JsonSerializer.Serialize(first));
         await provisioner.ProvisionAsync(record, roots, default);

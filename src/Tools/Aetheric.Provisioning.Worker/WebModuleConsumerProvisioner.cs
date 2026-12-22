@@ -128,7 +128,8 @@ public sealed class WebModuleConsumerProvisioner(ISecretStore secrets, IConsumer
             throw new ConsumerProvisioningException("consumer.incomplete_configuration");
         await configurations.WriteAsync(new ConsumerConfiguration(1, module, deployment.DeploymentId, module,
             deployment.Version, deployment.Environment, deployment.PlanId, settings.ToImmutableDictionary())
-            { InstitutionName = deployment.Name, Description = deployment.Description }, ct);
+            { ProvisioningRequestId = module == "world-forge" ? deployment.RequestId : null,
+              InstitutionName = deployment.Name, Description = deployment.Description }, ct);
         return new(ConsumerDeliveryStatus.Ready, module, deployment.PlanId, references.ToImmutableDictionary(), []);
     }
 }
