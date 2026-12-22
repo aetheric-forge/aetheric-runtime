@@ -21,12 +21,13 @@ public sealed class WebModuleConsumerTests : IDisposable
 
     [Theory]
     [InlineData("library")]
+    [InlineData("world-forge")]
     [InlineData("archive")]
     public async Task Successful_deployments_export_complete_scoped_artifacts_and_reruns_preserve_credentials(string module)
     {
         var secrets = new EncryptedFileSecretStore(Path.Combine(_directory, "secrets"), RandomNumberGenerator.GetBytes(32));
         var mongoSecret = await secrets.GetOrCreateAsync("mongodb", "library-knowledge", default);
-        var resource = module == "library"
+        var resource = module is "library" or "world-forge"
             ? new ProvisionedResource("knowledge", "knowledge", "mongodb", ImmutableDictionary<string, string>.Empty.Add("database", "existing-library"), [mongoSecret])
                 { Connection = new Dictionary<string, string> { ["Host"] = "mongo.example", ["Port"] = "27017", ["Username"] = "library-knowledge", ["AuthenticationDatabase"] = "admin" }.ToImmutableDictionary() }
             : new ProvisionedResource("archive", "archive", "s3", ImmutableDictionary<string, string>.Empty.Add("bucket", "existing-archive"), []);
@@ -43,10 +44,10 @@ public sealed class WebModuleConsumerTests : IDisposable
         Assert.DoesNotContain("root-secret", JsonSerializer.Serialize(first));
         await provisioner.ProvisionAsync(record, roots, default);
         Assert.Equal(first.Settings.OrderBy(pair => pair.Key), output.Configuration!.Settings.OrderBy(pair => pair.Key));
-        if (module == "library")
+        if (module is "library" or "world-forge")
         {
-            Assert.Equal("existing-library", first.Settings["Library:MongoDb:DatabaseName"]);
-            Assert.Equal(await secrets.ReadAsync(mongoSecret, default), first.Settings["Library:MongoDb:Password"]);
+            Assert.Equal("existing-library", first.Settings[WebModuleConsumerProfiles.Section(module) + ":MongoDb:DatabaseName"]);
+            Assert.Equal(await secrets.ReadAsync(mongoSecret, default), first.Settings[WebModuleConsumerProfiles.Section(module) + ":MongoDb:Password"]);
         }
         else { Assert.Equal("existing-archive", archive.Bucket); Assert.Equal(2, archive.Calls); }
     }
