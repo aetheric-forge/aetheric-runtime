@@ -13,7 +13,7 @@ public sealed class WebModuleConsumerProvisioner(ISecretStore secrets, IConsumer
     DecisionsConsumerOptions? decisionsOptions = null, Uri? publicOrigin = null, Uri? registryAuthority = null,
     Func<RootCredential, KeycloakResourceProvider>? registryFactory = null)
 {
-    public static bool Supports(string id) => id is "library" or "archive" or "decisions";
+    public static bool Supports(string id) => id is "world-forge" or "library" or "archive" or "decisions";
 
     public async Task<ConsumerDelivery> ProvisionAsync(InstitutionDeploymentAttempt deployment,
         IReadOnlyDictionary<string, RootCredentialPayload> roots, CancellationToken ct, DecisionsConsumerOptions? organization = null)
@@ -71,7 +71,7 @@ public sealed class WebModuleConsumerProvisioner(ISecretStore secrets, IConsumer
         string Connection(ProvisionedResource resource, string key) => resource.Connection.TryGetValue(key, out var value)
             && !string.IsNullOrWhiteSpace(value) ? value : throw new ConsumerProvisioningException("consumer.resource_connection_missing");
 
-        if (module is "library" or "decisions")
+        if (module is "world-forge" or "library" or "decisions")
         {
             var (_, resource) = Resource("knowledge", "mongodb");
             foreach (var key in new[] { "Host", "Port", "Username", "AuthenticationDatabase" })
@@ -128,7 +128,8 @@ public sealed class WebModuleConsumerProvisioner(ISecretStore secrets, IConsumer
             throw new ConsumerProvisioningException("consumer.incomplete_configuration");
         await configurations.WriteAsync(new ConsumerConfiguration(1, module, deployment.DeploymentId, module,
             deployment.Version, deployment.Environment, deployment.PlanId, settings.ToImmutableDictionary())
-            { InstitutionName = deployment.Name, Description = deployment.Description }, ct);
+            { ProvisioningRequestId = module == "world-forge" ? deployment.RequestId : null,
+              InstitutionName = deployment.Name, Description = deployment.Description }, ct);
         return new(ConsumerDeliveryStatus.Ready, module, deployment.PlanId, references.ToImmutableDictionary(), []);
     }
 }

@@ -36,7 +36,7 @@ var consumerProvisioner = string.IsNullOrWhiteSpace(consumerOrigin) ? null : new
     consumerConfigurationStore, new Uri(consumerOrigin, UriKind.Absolute),
     registryAuthority: string.IsNullOrWhiteSpace(consumerRegistryAuthority) ? null : new Uri(consumerRegistryAuthority, UriKind.Absolute));
 var moduleStores = new Dictionary<string, IConsumerConfigurationStore>();
-foreach (var module in new[] { "library", "archive", "decisions" })
+foreach (var module in new[] { "world-forge", "library", "archive", "decisions" })
 {
     var section = WebModuleConsumerProfiles.Section(module);
     var secretName = builder.Configuration[$"Provisioning:Consumers:{section}:SecretName"];
