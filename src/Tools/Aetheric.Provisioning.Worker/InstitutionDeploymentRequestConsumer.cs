@@ -195,6 +195,11 @@ public sealed class InstitutionDeploymentRequestConsumer(
         IInstitutionDeploymentStore? deployments = null, Guid requestId = default, DateTimeOffset requestedAtUtc = default,
         IReadOnlyDictionary<string, RootCredentialPayload>? credentials = null, DeploymentParent? containmentParent = null)
     {
+        // Review() clears load diagnostics. Return the original codes before planning,
+        // without sending source text, validation targets or provider messages.
+        if (review.Loaded is null && !review.Issues.IsDefaultOrEmpty)
+            return new DeploymentOutcome(false, review.Issues.Select(issue => issue.Code).Distinct().ToArray());
+
         if (review.Loaded is not null)
             review.Configure(review.Bindings!, ResolveParentContext(review.Loaded, parent));
 

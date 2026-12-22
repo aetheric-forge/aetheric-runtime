@@ -14,6 +14,28 @@ public sealed class DeploymentRecordingTests : IDisposable
     private readonly string _root = Path.Combine(Path.GetTempPath(), "recorded-deployment-" + Guid.NewGuid().ToString("N"));
     private readonly byte[] _key = RandomNumberGenerator.GetBytes(32);
 
+    private sealed class DeniedSource : IDefinitionSource
+    {
+        public Task<SourceLoadResult> LoadAsync(DefinitionSourceRequest request, CancellationToken ct = default) =>
+            Task.FromResult(new SourceLoadResult(null, [new("source.rate_limited", "private", "private")]));
+    }
+
+    [Fact]
+    public async Task Source_failure_returns_only_the_original_code_before_catalog_or_provider_execution()
+    {
+        var provider = new ScopedMongoProvider();
+        var review = new ProvisioningReview(new DeniedSource(), new InstitutionYamlReader(), new ProvisioningPlanner([provider]),
+            new ProvisioningEngine([provider], new NoParentCapabilityResolver(), new FileRunStateStore(Path.Combine(_root, "runs")), Secrets()));
+        await review.LoadAsync(new DefinitionSourceRequest("repository", "revision", "definition.yaml", "bindings.yaml"), default);
+        var store = new FileInstitutionDeploymentStore(Path.Combine(_root, "catalog"));
+        var outcome = await InstitutionDeploymentRequestConsumer.DeployOneAsync(review, null, default, store,
+            Guid.NewGuid(), DateTimeOffset.UtcNow);
+        Assert.False(outcome.Succeeded);
+        Assert.Equal("source.rate_limited", Assert.Single(outcome.Issues));
+        Assert.Empty(await store.ListAsync(null, null, default));
+        Assert.Equal(0, provider.Executions);
+    }
+
     [Fact]
     public async Task Worker_records_executed_resources_and_retry_reuses_the_scoped_secret()
     {
