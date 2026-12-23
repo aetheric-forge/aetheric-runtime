@@ -5,6 +5,7 @@ public static class WebModuleConsumerProfiles
 {
     public static string Section(string module) => module switch
     {
+        "external-relations" => "ExternalRelations",
         "world-forge" => "WorldForge", "library" => "Library", "archive" => "Archive", "decisions" => "Decisions",
         _ => throw new ArgumentException("Unknown web module.")
     };
@@ -15,7 +16,9 @@ public static class WebModuleConsumerProfiles
         var keys = new HashSet<string>(StringComparer.Ordinal) { section + ":Enabled" };
         void Add(string prefix, params string[] names)
         { foreach (var name in names) keys.Add(prefix + ":" + name); }
-        if (module is "world-forge" or "library" or "decisions")
+        if (module == "external-relations")
+            keys.Add("ExternalRelations:OwnerDeploymentId");
+        if (module is "external-relations" or "world-forge" or "library" or "decisions")
             Add(section + ":MongoDb", "Host", "Port", "DatabaseName", "Username", "Password", "AuthenticationDatabase");
         if (module is "archive" or "decisions")
             Add(section + ":S3", "ServiceUrl", "AccessKey", "SecretKey", "BucketName", "ForcePathStyle", "AuthenticationRegion");

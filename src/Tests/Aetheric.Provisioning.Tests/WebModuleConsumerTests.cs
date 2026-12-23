@@ -19,6 +19,39 @@ public sealed class WebModuleConsumerTests : IDisposable
             source, source, new string('c', 64), InstitutionDeploymentStatus.Succeeded, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow, resources, resources.Keys.Select(id => new StepOutcome("owned:" + id, OutcomeStatus.Succeeded, "resource.created", [])).ToImmutableArray(), []);
     }
 
+    [Fact]
+    public async Task Discovery_requires_Federation_and_exports_only_its_own_scoped_credentials()
+    {
+        var store = new FileInstitutionDeploymentStore(Path.Combine(_directory, "institutions"));
+        var secrets = new EncryptedFileSecretStore(Path.Combine(_directory, "secrets"), RandomNumberGenerator.GetBytes(32));
+        var output = new CaptureStore();
+        using var routes = new ModuleConsumerConfigurationStore(new Dictionary<string, IConsumerConfigurationStore>
+            { ["external-relations"] = output }, "production");
+        var provisioner = new WebModuleConsumerProvisioner(secrets, routes, store, new CaptureArchive());
+        const string user = "external-relations-discovery";
+        var secret = await secrets.GetOrCreateAsync("mongodb", user, default);
+        var resource = new ProvisionedResource("discovery", "knowledge", "mongodb",
+            ImmutableDictionary<string,string>.Empty.Add("database", "external_relations"), [secret])
+            { Connection = new Dictionary<string,string> { ["Host"]="mongo.example", ["Port"]="27017",
+                ["Username"]=user, ["AuthenticationDatabase"]="admin" }.ToImmutableDictionary() };
+        var empty = ImmutableDictionary<string,ProvisionedResource>.Empty;
+        var record = Deployment("external-relations", empty.Add(resource.Id, resource));
+        var roots = new Dictionary<string,RootCredentialPayload>();
+        await Assert.ThrowsAsync<ConsumerProvisioningException>(() => provisioner.ProvisionAsync(record, roots, default));
+        var template = Deployment("library", empty);
+        var owner = template with { InstitutionId = "federation-faculty", DeploymentId =
+            InstitutionDeploymentAttempt.Identity(template.DefinitionSource.Repository, "federation-faculty", "production") };
+        await store.SaveAttemptAsync(owner, default);
+        record = record with { Parent = new(owner.DefinitionSource.Repository, owner.DefinitionSource.Commit,
+            owner.DeploymentId, ImmutableDictionary<string,string>.Empty) };
+        await provisioner.ProvisionAsync(record, roots, default);
+        var delivered = output.Configuration!;
+        Assert.Equal(record.RequestId, delivered.ProvisioningRequestId);
+        Assert.Equal(owner.DeploymentId, delivered.Settings["ExternalRelations:OwnerDeploymentId"]);
+        Assert.Equal(await secrets.ReadAsync(secret, default), delivered.Settings["ExternalRelations:MongoDb:Password"]);
+        Assert.True(WebModuleConsumerProfiles.RequiredSettings(record.InstitutionId).SetEquals(delivered.Settings.Keys));
+    }
+
     [Theory]
     [InlineData("library")]
     [InlineData("world-forge")]
