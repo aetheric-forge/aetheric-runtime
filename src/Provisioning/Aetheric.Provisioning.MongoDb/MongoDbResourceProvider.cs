@@ -46,6 +46,17 @@ public sealed class MongoDbResourceProvider : IResourceProvider, IDisposable
             "MongoDB requires an owned resource with only a database setting (1-63 characters: letters, digits, '_', '-'). Credentials are supplied by the host.")];
     }
 
+    public async Task<bool> VerifyUserAsync(string database, string user, string password, CancellationToken ct)
+    {
+        var settings = _client.Settings.Clone();
+        settings.Credential = MongoCredential.CreateCredential("admin", user, password);
+        using var scoped = new MongoClient(settings);
+        var status = await scoped.GetDatabase("admin").RunCommandAsync<BsonDocument>(
+            new BsonDocument("connectionStatus", 1), cancellationToken: ct);
+        return status["authInfo"]["authenticatedUserRoles"].AsBsonArray.Any(role =>
+            role["role"] == "readWrite" && role["db"] == database);
+    }
+
     public async Task<ProviderResult> EnsureAsync(ProviderContext context, CancellationToken cancellationToken)
     {
         if (!Validate(context.Resource, context.Binding).IsEmpty)

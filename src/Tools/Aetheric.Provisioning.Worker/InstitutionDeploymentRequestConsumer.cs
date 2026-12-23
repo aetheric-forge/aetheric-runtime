@@ -274,7 +274,7 @@ public sealed class InstitutionDeploymentRequestConsumer(
         ? await locking.AcquireAsync(InstitutionDeploymentAttempt.Identity(loaded.Source.Definition.Provenance.Repository,
             loaded.Requirements.Id, loaded.Bindings.Environment), ct) : null;
 
-    private static InstitutionDeploymentAttempt AddConnections(InstitutionDeploymentAttempt attempt,
+    internal static InstitutionDeploymentAttempt AddConnections(InstitutionDeploymentAttempt attempt,
         IReadOnlyDictionary<string, RootCredentialPayload> credentials) => attempt with
     {
         Resources = attempt.Resources.ToImmutableDictionary(pair => pair.Key, pair =>

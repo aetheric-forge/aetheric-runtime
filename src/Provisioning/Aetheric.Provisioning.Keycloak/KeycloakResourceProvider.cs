@@ -104,6 +104,20 @@ public sealed class KeycloakResourceProvider : IResourceProvider, IDisposable
             "Keycloak requires an owned resource with only a realm setting (1-36 characters: letters, digits, '.', '_', '-'). Credentials are supplied by the host.")];
     }
 
+    public async Task<bool> VerifyClientAsync(string realm, string clientId, string secret, CancellationToken ct)
+    {
+        await AuthenticateAsync(ct);
+        var id = await FindClientInternalIdAsync(realm, clientId, ct);
+        if (id is null) return false;
+        using var response = await SendAsync(HttpMethod.Get,
+            $"admin/realms/{Uri.EscapeDataString(realm)}/clients/{Uri.EscapeDataString(id)}/client-secret", null, ct);
+        response.EnsureSuccessStatusCode();
+        var credential = await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        return credential.GetProperty("value").GetString() == secret &&
+            await HasRequiredRolesAsync(realm, id, ct);
+    }
+
+
     public async Task<ProviderResult> EnsureAsync(ProviderContext context, CancellationToken cancellationToken)
     {
         if (!Validate(context.Resource, context.Binding).IsEmpty)
@@ -176,9 +190,15 @@ public sealed class KeycloakResourceProvider : IResourceProvider, IDisposable
         update.EnsureSuccessStatusCode();
     }
 
-    private async Task EnsureServiceAccountRolesAsync(string realm, string internalId, CancellationToken ct, string[]? requestedRoles = null)
+    private async Task<bool> HasRequiredRolesAsync(string realm, string id, CancellationToken ct)
     {
-        var roles = requestedRoles ?? RealmManagementRoles;
+        var (_, _, assigned) = await ReadRolesAsync(realm, id, ct);
+        return RealmManagementRoles.All(assigned.Contains);
+    }
+
+    private async Task<(string User, string Client, HashSet<string?> Roles)> ReadRolesAsync(
+        string realm, string internalId, CancellationToken ct)
+    {
         using var accountResponse = await SendAsync(HttpMethod.Get,
             $"admin/realms/{Uri.EscapeDataString(realm)}/clients/{Uri.EscapeDataString(internalId)}/service-account-user", null, ct);
         accountResponse.EnsureSuccessStatusCode();
@@ -196,6 +216,13 @@ public sealed class KeycloakResourceProvider : IResourceProvider, IDisposable
         assignedResponse.EnsureSuccessStatusCode();
         var assigned = (await assignedResponse.Content.ReadFromJsonAsync<List<RoleRepresentation>>(JsonOptions, ct))
             ?.Select(r => r.Name).ToHashSet(StringComparer.Ordinal) ?? [];
+        return (userId, realmMgmtId, assigned);
+    }
+
+    private async Task EnsureServiceAccountRolesAsync(string realm, string internalId, CancellationToken ct, string[]? requestedRoles = null)
+    {
+        var roles = requestedRoles ?? RealmManagementRoles;
+        var (userId, realmMgmtId, assigned) = await ReadRolesAsync(realm, internalId, ct);
         if (roles.All(assigned.Contains)) return;
 
         using var availableResponse = await SendAsync(HttpMethod.Get,

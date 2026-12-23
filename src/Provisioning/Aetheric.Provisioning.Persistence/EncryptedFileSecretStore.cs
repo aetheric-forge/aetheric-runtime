@@ -17,12 +17,18 @@ public sealed class EncryptedFileSecretStore : ISecretStore
         _files = new(directory);
     }
 
-    public async Task<SecretReference> GetOrCreateAsync(string scope, string name, CancellationToken ct)
+    public static SecretReference ReferenceFor(string scope, string name)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(scope);
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         var id = Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new[] { scope, name })));
-        var reference = new SecretReference(id);
+        return new SecretReference(id);
+    }
+
+    public async Task<SecretReference> GetOrCreateAsync(string scope, string name, CancellationToken ct)
+    {
+        var reference = ReferenceFor(scope, name);
+        var id = reference.Id;
         await using var lease = await FileStorage.LockAsync(_files.PathFor(id, ".lock"), ct);
         try
         {
