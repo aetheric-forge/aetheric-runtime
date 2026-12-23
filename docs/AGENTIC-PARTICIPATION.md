@@ -1,6 +1,6 @@
 # Agentic Institutional Participation (AIP)
 
-Status: Proposed roadmap. An anonymous transport prototype is available. Authenticated integration remains unverified.
+Iteration 0 passed with authenticated SentinelX invocation. Iteration I is available for review with synthetic identities.
 
 ## Objective
 
@@ -20,39 +20,11 @@ ChatGPT and other agents connect through a separately deployable Campus MCP gate
 
 Acceptance: an authenticated operation succeeds against Forge-controlled infrastructure. This is the go/no-go gate before substantial implementation.
 
-#### Iteration 0.1 — Disposable anonymous probe
-
-The standalone [.NET 10 project](../src/Tools/Aetheric.Campus.Mcp) uses the official C# SDK and stateless Streamable HTTP at `http://127.0.0.1:5185/mcp`. It exposes three argument-free tools. `campus_ping` returns `pong`, `campus_capabilities` lists those three tools and `campus_whoami` always returns `anonymous`. No tool reads credentials, contacts Campus or persists data. This checks transport feasibility only. The authenticated Iteration 0 gate remains open.
-
-From the repository root, start the server with `dotnet run -c Release --project src/Tools/Aetheric.Campus.Mcp`. Leave URL overrides unset. Once listening, run the following from another terminal with Python 3.9 or later.
-
-```sh
-python3 src/Tools/Aetheric.Campus.Mcp/smoke.py
-```
-
-The script checks rejection of unexpected Host and Origin headers, initializes MCP, sends the initialized notification, verifies the exact tool list and calls each tool. The probe rejects all requests carrying Origin, so use a non-browser client. Stop the server with Ctrl+C before testing the container.
-
-For a disposable deployment, use a single-user test host with no untrusted containers, institutional network access, credentials or data. Build and run from the repository root.
-
-```sh
-docker build -t campus-mcp:probe src/Tools/Aetheric.Campus.Mcp
-docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges \
-  -p 127.0.0.1:5185:5185 campus-mcp:probe --urls http://0.0.0.0:5185
-```
-
-The wildcard listener is confined to the container network namespace for Docker port forwarding. Keep the host mapping on loopback. Do not use host networking, shared application networks, mounts, tunnels or public ingress. Repeat the smoke test, then press Ctrl+C to remove the container. Remove the local image with `docker image rm campus-mcp:probe` when finished.
-
-#### Next experiment — Authenticated ping
-
-1. Verify private client connectivity, redirect URIs, registration options and OAuth discovery against an isolated test issuer before changing Keycloak. Plan a private HTTPS resource with protected resource metadata and a bearer challenge pointing to it. Evaluate authorization code with PKCE for delegated access. Test independent software identities separately.
-2. Require authentication on the entire MCP route, including discovery of tools. Validate access token signature, issuer, Campus resource audience and lifetime. Reject missing or invalid tokens with HTTP 401 and insufficient scope with HTTP 403. Start with only `campus.ping` scope and `campus_ping`. Test expired and wrong-audience tokens and missing scope before accepting a successful call.
-3. Derive principal and client from validated claims. Keep the operator, sponsor and mandate distinct. Pass attribution to Campus for capability checks before adding domain operations. Record correlation ID, principal, client, tool and decision without tokens. Require a successful attributable ping from the intended client to close Iteration 0.
+The authenticated [Campus MCP adapter](../src/Tools/Aetheric.Campus.Mcp/README.md) supports stateless Streamable HTTP, Keycloak client credentials, signed JWT validation and exact identity scope checks. The anonymous probe is retired.
 
 ### Iteration I — Institutional identity
 
-Define principal (authenticated identity), participant (recognized institutional actor), operator (human or software exercising a capability), sponsor (authorizing party), mandate (scope of institutional authority), and session (interaction context). Support independently authenticated agents and human-delegated access without conflating the two.
-
-Acceptance: Campus identifies who authenticated, who performed the operation, and under whose authority it occurred.
+[Participation design and registration](CAMPUS-PARTICIPATION.md) covers durable principals, explicit external bindings, institutional affiliations, sponsor and operator history and self-service resolution. Only an active pair yields a context. Governance evaluation remains pending.
 
 ### Iteration II — Campus MCP gateway
 
@@ -101,4 +73,4 @@ Investigate a university as a prospective collaborator: retrieve its subject rec
 
 Indicative six-week envelope: feasibility and identity in week one, gateway in week two, discovery in week three, controlled participation in week four, governance in week five and delegation in week six. This is not a delivery commitment.
 
-Gateway language, final repository placement, OAuth configuration and agent identity representation remain open pending feasibility and review of existing Runtime contracts. ChatGPT private MCP and Keycloak compatibility is the primary unresolved dependency. AIP is a provisional initiative name.
+The .NET Campus adapter has passed the SentinelX feasibility check. Direct private MCP support, delegated OAuth flows, production persistence and Governance decisions remain open.
