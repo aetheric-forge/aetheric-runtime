@@ -18,6 +18,12 @@ jobs:
         env:
           PROVISIONING_CONSUMER_TEST_REDIS: redis://default:consumer-integration-secret@127.0.0.1:26379
         run: dotnet test src/Tests/Aetheric.Provisioning.Tests --configuration Release --nologo
+      - name: Test Campus authentication and participation
+        run: dotnet test src/Tools/Aetheric.Campus.Mcp/Tests/Campus.Tests.csproj --configuration Release --nologo
+      - name: Test Campus bridge
+        run: python3 -m unittest discover -s src/Tools/Aetheric.Campus.Mcp/Tests -p 'test_*.py'
+      - name: Build Campus MCP container
+        run: docker build -f src/Tools/Aetheric.Campus.Mcp/Dockerfile -t campus-mcp:ci .
       - name: Stop isolated Redis
         if: always()
         run: docker rm --force consumer-redis
