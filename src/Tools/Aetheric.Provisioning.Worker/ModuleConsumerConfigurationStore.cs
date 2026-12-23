@@ -8,6 +8,7 @@ public sealed class ModuleConsumerConfigurationStore(IReadOnlyDictionary<string,
 {
     public static string Repository(string module) => module switch
     {
+        "external-relations" => "https://github.com/aetheric-forge/external-relations",
         "world-forge" => "https://github.com/aetheric-forge/world-forge",
         "library" => "https://github.com/aetheric-forge/library",
         "archive" => "https://github.com/aetheric-forge/archive",

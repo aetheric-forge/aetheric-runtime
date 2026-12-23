@@ -200,6 +200,11 @@ public sealed class InstitutionDeploymentRequestConsumer(
         if (review.Loaded is null && !review.Issues.IsDefaultOrEmpty)
             return new DeploymentOutcome(false, review.Issues.Select(issue => issue.Code).Distinct().ToArray());
 
+        if (review.Loaded?.Requirements.Id is "external-relations" or "federation-faculty" &&
+            (deployments is null || parent?.DeploymentId is null ||
+             review.Loaded.Source.Definition.Provenance.Repository != ModuleConsumerConfigurationStore.Repository("external-relations")))
+            return new DeploymentOutcome(false, ["parent.catalog_unavailable"]);
+
         if (review.Loaded is not null)
             review.Configure(review.Bindings!, ResolveParentContext(review.Loaded, parent));
 
@@ -224,6 +229,16 @@ public sealed class InstitutionDeploymentRequestConsumer(
             if (parent?.DeploymentId is { } parentId)
             {
                 var parentRevision = (await deployments.ReadAsync(parentId, ct))?.Provisioned;
+                var requiredOwner = attempt.InstitutionId switch
+                {
+                    "external-relations" => "federation-faculty",
+                    "federation-faculty" => "campus",
+                    _ => null
+                };
+                if (requiredOwner is not null &&
+                    (parentRevision?.InstitutionId != requiredOwner ||
+                     prior?.Provisioned is { } existing && existing.Parent?.DeploymentId != parentId))
+                    return new DeploymentOutcome(false, ["parent.owner_mismatch"]);
                 if (parentRevision is null || parentRevision.Environment != attempt.Environment)
                     return new DeploymentOutcome(false, ["parent.environment_mismatch"]);
             }

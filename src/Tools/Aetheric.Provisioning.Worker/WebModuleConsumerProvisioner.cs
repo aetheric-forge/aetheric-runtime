@@ -13,7 +13,7 @@ public sealed class WebModuleConsumerProvisioner(ISecretStore secrets, IConsumer
     DecisionsConsumerOptions? decisionsOptions = null, Uri? publicOrigin = null, Uri? registryAuthority = null,
     Func<RootCredential, KeycloakResourceProvider>? registryFactory = null)
 {
-    public static bool Supports(string id) => id is "world-forge" or "library" or "archive" or "decisions";
+    public static bool Supports(string id) => id is "external-relations" or "world-forge" or "library" or "archive" or "decisions";
 
     public async Task<ConsumerDelivery> ProvisionAsync(InstitutionDeploymentAttempt deployment,
         IReadOnlyDictionary<string, RootCredentialPayload> roots, CancellationToken ct, DecisionsConsumerOptions? organization = null)
@@ -26,6 +26,14 @@ public sealed class WebModuleConsumerProvisioner(ISecretStore secrets, IConsumer
         var settings = new Dictionary<string, string> { [section + ":Enabled"] = "true" };
         var references = new Dictionary<string, SecretReference>();
         var chain = new List<InstitutionDeploymentAttempt> { deployment };
+        if (module == "external-relations")
+        {
+            if (deployment.Parent?.DeploymentId is not { } ownerId ||
+                (await deployments.ReadAsync(ownerId, ct))?.Provisioned is not { } owner ||
+                owner.InstitutionId != "federation-faculty" || owner.Environment != deployment.Environment)
+                throw new ConsumerProvisioningException("consumer.catalog_owner_required");
+            settings["ExternalRelations:OwnerDeploymentId"] = ownerId;
+        }
         if (module == "decisions")
         {
             if (office is null || new[] { office.OrganizationId, office.DisplayName,
@@ -71,9 +79,12 @@ public sealed class WebModuleConsumerProvisioner(ISecretStore secrets, IConsumer
         string Connection(ProvisionedResource resource, string key) => resource.Connection.TryGetValue(key, out var value)
             && !string.IsNullOrWhiteSpace(value) ? value : throw new ConsumerProvisioningException("consumer.resource_connection_missing");
 
-        if (module is "world-forge" or "library" or "decisions")
+        if (module is "external-relations" or "world-forge" or "library" or "decisions")
         {
             var (_, resource) = Resource("knowledge", "mongodb");
+            if (module == "external-relations" && (resource.Id != "discovery" ||
+                Connection(resource, "Username") != "external-relations-discovery"))
+                throw new ConsumerProvisioningException("consumer.scoped_credentials_missing");
             foreach (var key in new[] { "Host", "Port", "Username", "AuthenticationDatabase" })
                 settings[section + ":MongoDb:" + key] = Connection(resource, key);
             settings[section + ":MongoDb:DatabaseName"] = resource.Settings["database"];
@@ -128,7 +139,7 @@ public sealed class WebModuleConsumerProvisioner(ISecretStore secrets, IConsumer
             throw new ConsumerProvisioningException("consumer.incomplete_configuration");
         await configurations.WriteAsync(new ConsumerConfiguration(1, module, deployment.DeploymentId, module,
             deployment.Version, deployment.Environment, deployment.PlanId, settings.ToImmutableDictionary())
-            { ProvisioningRequestId = module == "world-forge" ? deployment.RequestId : null,
+            { ProvisioningRequestId = module is "world-forge" or "external-relations" ? deployment.RequestId : null,
               InstitutionName = deployment.Name, Description = deployment.Description }, ct);
         return new(ConsumerDeliveryStatus.Ready, module, deployment.PlanId, references.ToImmutableDictionary(), []);
     }
