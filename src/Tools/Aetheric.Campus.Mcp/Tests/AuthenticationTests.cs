@@ -1,0 +1,135 @@
+using Aetheric.Campus.Admin;
+using AethericForge.Runtime.Institutions.Campus.Participation;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+using Microsoft.IdentityModel.Tokens;
+using Xunit;
+
+public class AuthenticationTests : IDisposable
+{
+    const string Issuer = "https://sso.aethericforge.ca/realms/int.aethericforge.ca";
+    const string Scope = "other campus:identity:read";
+    readonly RSA key = RSA.Create(2048);
+    readonly WebApplicationFactory<Program> factory;
+    readonly HttpClient client;
+    readonly DirectoryInfo directory = Directory.CreateTempSubdirectory();
+
+    public AuthenticationTests()
+    {
+        factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+            builder.UseSetting("Campus:Journal", Path.Combine(directory.FullName, "participation.json")).ConfigureServices(services => services.Configure<JwtBearerOptions>("Bearer", options =>
+                options.Configuration = new OpenIdConnectConfiguration
+                {
+                    Issuer = Issuer,
+                    SigningKeys = { new RsaSecurityKey(key.ExportParameters(false)) }
+                })));
+        client = factory.CreateClient();
+        client.DefaultRequestHeaders.Accept.ParseAdd("application/json, text/event-stream");
+    }
+
+    string Token(string scenario)
+    {
+        using var other = RSA.Create(2048);
+        var now = DateTime.UtcNow;
+        var claims = new Dictionary<string, object> { ["sub"] = "test-sub", ["azp"] = "test-client" };
+        if (scenario != "missing scope")
+            claims["scope"] = scenario == "similar scope" ? "campus:identity:reader" : Scope;
+        return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
+        {
+            Issuer = scenario == "issuer" ? "https://invalid.example" : Issuer,
+            Audience = scenario == "audience" ? "other" : "campus-mcp",
+            Claims = claims,
+            IssuedAt = now.AddMinutes(-10),
+            NotBefore = now.AddMinutes(scenario == "future" ? 1 : -10),
+            Expires = now.AddMinutes(scenario == "expired" ? -1 : 5),
+            SigningCredentials = new SigningCredentials(
+                new RsaSecurityKey(scenario == "signature" ? other : key), SecurityAlgorithms.RsaSha256)
+        });
+    }
+
+    [Theory]
+    [InlineData("missing", 401)]
+    [InlineData("malformed", 401)]
+    [InlineData("signature", 401)]
+    [InlineData("issuer", 401)]
+    [InlineData("expired", 401)]
+    [InlineData("future", 401)]
+    [InlineData("audience", 401)]
+    [InlineData("missing scope", 403)]
+    [InlineData("similar scope", 403)]
+    public async Task RejectsUnauthorizedRequests(string scenario, int status)
+    {
+        if (scenario != "missing")
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer",
+                scenario == "malformed" ? "broken" : Token(scenario));
+        foreach (var method in new[] { "initialize", "tools/list", "tools/call", "notifications/initialized" })
+        {
+            using var response = await client.PostAsJsonAsync("/mcp", new { jsonrpc = "2.0", id = 1, method });
+            Assert.Equal((HttpStatusCode)status, response.StatusCode);
+        }
+    }
+
+    async Task<JsonElement> Call(string name = "campus_whoami", object? arguments = null)
+    {
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token("valid"));
+        using var response = await client.PostAsJsonAsync("/mcp", new
+        {
+            jsonrpc = "2.0", id = 1, method = "tools/call",
+            @params = new { name, arguments = arguments ?? new { } }
+        });
+        response.EnsureSuccessStatusCode();
+        var body = await response.Content.ReadAsStringAsync();
+        if (response.Content.Headers.ContentType?.MediaType == "text/event-stream")
+            body = body.Split('\n').First(line => line.StartsWith("data:") && line.Contains("result"))[5..];
+        using var reply = JsonDocument.Parse(body);
+        var text = reply.RootElement.GetProperty("result").GetProperty("content")[0].GetProperty("text").GetString();
+        using var identity = JsonDocument.Parse(text!);
+        return identity.RootElement.Clone();
+    }
+
+    [Fact]
+    public async Task WhoAmIReturnsValidatedClaims()
+    {
+        var id = Guid.NewGuid();
+        var member = Guid.NewGuid();
+        await Administration.ApplyAsync(directory.FullName, 0, [
+            new RegisterPrincipal(id, PrincipalKind.Human),
+            new BindIdentity(id, new(Issuer, "test-sub")),
+            new Admit(member, id, "campus", "Human", "", null, null)
+        ], default);
+        var identity = await Call();
+        Assert.Equal("Active", identity.GetProperty("resolution").GetString());
+        Assert.Equal(member, identity.GetProperty("participant").GetProperty("id").GetGuid());
+        Assert.Equal("NoParticipation", (await Call(arguments: new { institution = "other" })).GetProperty("resolution").GetString());
+        Assert.Equal("test-sub", identity.GetProperty("sub").GetString());
+        Assert.Equal("test-client", identity.GetProperty("azp").GetString());
+        Assert.Equal(Scope, identity.GetProperty("scope").GetString());
+    }
+
+    [Fact]
+    public async Task AuthenticationDoesNotRegisterOrAuthorize()
+    {
+        await Administration.ApplyAsync(directory.FullName, 0, [
+            new RegisterPrincipal(Guid.NewGuid(), PrincipalKind.Service)
+        ], default);
+        Assert.Equal("UnknownPrincipal", (await Call()).GetProperty("resolution").GetString());
+        Assert.Equal("NotEvaluated", (await Call("campus_capabilities")).GetProperty("institutionalPermissions").GetString());
+        Assert.Single((await Journal.ReadAsync(Path.Combine(directory.FullName, "participation.json"), default)).Entries);
+    }
+
+    public void Dispose()
+    {
+        client.Dispose();
+        factory.Dispose();
+        key.Dispose();
+        directory.Delete(true);
+    }
+}
