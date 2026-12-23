@@ -69,6 +69,9 @@ builder.Services.AddPostSubscription(
     ProvisioningBootstrapPost.RequestReference(),
     new InstitutionBootstrapRequestConsumer(postProvider, reader, runStateStore, secretStore, workbenchTarget, deploymentStore));
 
+builder.Services.AddPostSubscription(CatalogAdoptionPost.RequestReference(),
+    new CatalogAdoptionConsumer(postProvider, reader, runStateStore, secretStore, workbenchTarget, deploymentStore));
+
 builder.Services.AddPostSubscription(InstitutionCatalogPost.RequestReference(),
     new InstitutionCatalogRequestConsumer(postProvider, deploymentStore));
 

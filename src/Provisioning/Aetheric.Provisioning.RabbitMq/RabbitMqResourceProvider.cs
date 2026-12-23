@@ -45,6 +45,17 @@ public sealed class RabbitMqResourceProvider : IResourceProvider, IDisposable
             "RabbitMQ requires an owned resource with only a vhost setting (1-255 characters: letters, digits, '.', '_', '-'). Credentials are supplied by the host.")];
     }
 
+    public async Task<bool> VerifyPermissionsAsync(string vhost, string user, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get,
+            $"api/permissions/{Uri.EscapeDataString(vhost)}/{Uri.EscapeDataString(user)}");
+        request.Headers.Authorization = AuthorizationHeader();
+        using var response = await _http.SendAsync(request, ct);
+        response.EnsureSuccessStatusCode();
+        var grants = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(ct);
+        return new[] { "configure", "write", "read" }.All(key => grants.GetProperty(key).GetString() == ".*");
+    }
+
     public async Task<ProviderResult> EnsureAsync(ProviderContext context, CancellationToken cancellationToken)
     {
         if (!Validate(context.Resource, context.Binding).IsEmpty)

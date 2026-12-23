@@ -63,7 +63,7 @@ public sealed class S3ResourceProvider : IResourceProvider, IDisposable
         return new(alreadyExists, ImmutableArray<SecretReference>.Empty);
     }
 
-    private async Task<bool> BucketExistsAsync(string bucket, CancellationToken ct)
+    public async Task<bool> BucketExistsAsync(string bucket, CancellationToken ct)
     {
         var buckets = await _client.ListBucketsAsync(new ListBucketsRequest(), ct);
         // Buckets is null (not an empty list) when the account has zero buckets at all - an
