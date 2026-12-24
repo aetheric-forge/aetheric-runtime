@@ -16,7 +16,7 @@ using Xunit;
 public class AuthenticationTests : IDisposable
 {
     const string Issuer = "https://sso.aethericforge.ca/realms/int.aethericforge.ca";
-    const string Scope = "other campus:identity:read";
+    const string Scope = "profile groups email";
     readonly RSA key = RSA.Create(2048);
     readonly WebApplicationFactory<Program> factory;
     readonly HttpClient client;
@@ -40,8 +40,17 @@ public class AuthenticationTests : IDisposable
         using var other = RSA.Create(2048);
         var now = DateTime.UtcNow;
         var claims = new Dictionary<string, object> { ["sub"] = "test-sub", ["azp"] = "test-client" };
-        if (scenario != "missing scope")
-            claims["scope"] = scenario == "similar scope" ? "campus:identity:reader" : Scope;
+        claims["scope"] = scenario == "scope only" ? "campus:identity:read" : Scope;
+        if (scenario == "legacy claim")
+            claims["campus_permission"] = new[] { "campus:identity:read" };
+        else if (scenario is not ("missing permission" or "scope only"))
+            claims["realm_access"] = scenario switch
+            {
+                "scalar roles" => new Dictionary<string, object> { ["roles"] = "campus:identity:read" },
+                "composite only" => new Dictionary<string, object> { ["roles"] = new[] { "campus-member" } },
+                "similar permission" => new Dictionary<string, object> { ["roles"] = new[] { "campus:identity:reader" } },
+                _ => new Dictionary<string, object> { ["roles"] = new[] { "campus-member", "campus:identity:read" } }
+            };
         return new JsonWebTokenHandler().CreateToken(new SecurityTokenDescriptor
         {
             Issuer = scenario == "issuer" ? "https://invalid.example" : Issuer,
@@ -63,8 +72,12 @@ public class AuthenticationTests : IDisposable
     [InlineData("expired", 401)]
     [InlineData("future", 401)]
     [InlineData("audience", 401)]
-    [InlineData("missing scope", 403)]
-    [InlineData("similar scope", 403)]
+    [InlineData("scalar roles", 403)]
+    [InlineData("legacy claim", 403)]
+    [InlineData("composite only", 403)]
+    [InlineData("scope only", 403)]
+    [InlineData("missing permission", 403)]
+    [InlineData("similar permission", 403)]
     public async Task RejectsUnauthorizedRequests(string scenario, int status)
     {
         if (scenario != "missing")

@@ -37,7 +37,7 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(request.full_url, "https://sso.aethericforge.ca/realms/int.aethericforge.ca/protocol/openid-connect/token")
         self.assertEqual(parse_qs(request.data.decode()), {
             "client_id": ["campus-agent-athena"], "client_secret": ["synthetic+&="],
-            "scope": ["campus:identity:read"], "grant_type": ["client_credentials"]})
+            "grant_type": ["client_credentials"]})
 
     def test_stdio(self, send, secret):
         secret.read_text.return_value = "fake-secret"

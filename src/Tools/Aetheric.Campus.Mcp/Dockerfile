@@ -4,7 +4,7 @@ COPY src/Institutions/ Institutions/
 COPY src/Abstractions/ Abstractions/
 COPY src/Services/ Services/
 COPY src/Models/ Models/
-COPY src/Tools/Aetheric.Campus.Mcp/*.csproj src/Tools/Aetheric.Campus.Mcp/Program.cs Tools/Aetheric.Campus.Mcp/
+COPY src/Tools/Aetheric.Campus.Mcp/*.csproj src/Tools/Aetheric.Campus.Mcp/*.cs Tools/Aetheric.Campus.Mcp/
 WORKDIR /src/Tools/Aetheric.Campus.Mcp
 ENV DOTNET_PROCESSOR_COUNT=1
 RUN dotnet publish -m:1 -p:UseSharedCompilation=false -c Release -o /publish
