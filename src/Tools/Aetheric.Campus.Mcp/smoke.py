@@ -57,7 +57,6 @@ for number, (name, answer) in enumerate(expected.items(), 3):
     if name == "campus_whoami":
         identity = json.loads(text)
         assert identity["sub"] and identity["azp"] == "campus-agent-athena"
-        assert "campus:identity:read" in identity["scope"].split(" ")
         assert identity["resolution"]
     elif name == "campus_capabilities":
         capabilities = json.loads(text)

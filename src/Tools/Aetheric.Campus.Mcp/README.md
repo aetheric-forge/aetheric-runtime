@@ -8,7 +8,7 @@ initialization and notifications, require a signed, unexpired bearer JWT from
 Keep clocks synchronized because lifetime validation uses zero skew.
 
 Missing or invalid credentials return 401. A valid token without the exact
-space-delimited scope `campus:identity:read` returns 403. The
+realm permission `campus:identity:read` in the multivalued `realm_access.roles` claim returns 403. The
 `campus_whoami` tool returns JSON with the validated `sub`, `azp` and
 `scope`. The optional institution argument selects an affiliation. See
 [resolution and offline registration](../../../docs/CAMPUS-PARTICIPATION.md).
@@ -17,7 +17,7 @@ Capabilities reports transport tools and unevaluated institutional permissions.
 ## Bridge
 
 The stdio bridge posts the client credentials grant for `campus-agent-athena`
-with the requested scope to the issuer's `/protocol/openid-connect/token`
+without requesting an OAuth scope to the issuer's `/protocol/openid-connect/token`
 endpoint. It reads the client secret from
 `/home/athena/.config/campus/client-secret` on acquisition. Restrict file
 access to the bridge account. The token stays in process memory and refreshes

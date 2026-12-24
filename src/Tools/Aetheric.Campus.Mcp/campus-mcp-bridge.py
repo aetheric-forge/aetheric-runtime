@@ -35,7 +35,6 @@ class TokenCache:
             "grant_type": "client_credentials",
             "client_id": "campus-agent-athena",
             "client_secret": secret,
-            "scope": "campus:identity:read",
         }).encode()
         request = Request(TOKEN_URL, form, {"Accept": "application/json"})
         with client.open(request, timeout=20) as response:

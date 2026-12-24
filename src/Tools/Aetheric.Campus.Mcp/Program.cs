@@ -34,8 +34,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy("CampusIdentity", policy => policy
         .RequireAuthenticatedUser()
-        .RequireAssertion(context => context.User.FindAll("scope")
-            .Any(c => c.Value.Split(' ').Contains("campus:identity:read", StringComparer.Ordinal))));
+        .RequireAssertion(context => context.User.Identity is System.Security.Claims.ClaimsIdentity identity &&
+            RealmRoles.Read(identity).Contains("campus:identity:read", StringComparer.Ordinal)));
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<ICampusIdentity>(_ => new CampusIdentity(builder.Configuration["Campus:Journal"]));
 builder.Services.AddMcpServer()
