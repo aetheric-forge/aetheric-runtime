@@ -25,7 +25,7 @@ public class AuthenticationTests : IDisposable
     public AuthenticationTests()
     {
         factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
-            builder.UseSetting("Campus:Journal", Path.Combine(directory.FullName, "participation.json")).ConfigureServices(services => services.Configure<JwtBearerOptions>("Bearer", options =>
+            builder.UseSetting("Campus:WorkflowEndpoint", "").UseSetting("Campus:Journal", Path.Combine(directory.FullName, "participation.json")).ConfigureServices(services => services.Configure<JwtBearerOptions>("Bearer", options =>
                 options.Configuration = new OpenIdConnectConfiguration
                 {
                     Issuer = Issuer,
@@ -136,6 +136,29 @@ public class AuthenticationTests : IDisposable
         Assert.Equal("UnknownPrincipal", (await Call()).GetProperty("resolution").GetString());
         Assert.Equal("NotEvaluated", (await Call("campus_capabilities")).GetProperty("institutionalPermissions").GetString());
         Assert.Single((await Journal.ReadAsync(Path.Combine(directory.FullName, "participation.json"), default)).Entries);
+    }
+
+    [Fact]
+    public async Task InstitutionalToolsFailClosedWithoutAnOwnerEndpoint()
+    {
+        var tools = (await Call("campus_capabilities")).GetProperty("tools").EnumerateArray()
+            .Select(t => t.GetString()).ToArray();
+        Assert.Contains("campus_query", tools);
+        Assert.Contains("campus_execute", tools);
+        const string institution = "governance";
+        var replies = new[] {
+            await Call("campus_capabilities", new { institution }),
+            await Call("campus_query", new { institution, capability = "governance.councils" }),
+            await Call("campus_execute", new { institution, capability = "governance.create",
+                command = new { Version = 0, Action = "create" } })
+        };
+        var correlations = new HashSet<Guid>();
+        foreach (var reply in replies)
+        {
+            Assert.Equal("Unavailable", reply.GetProperty("error").GetString());
+            Assert.True(correlations.Add(reply.GetProperty("correlation").GetGuid()));
+            Assert.False(reply.TryGetProperty("result", out _));
+        }
     }
 
     public void Dispose()

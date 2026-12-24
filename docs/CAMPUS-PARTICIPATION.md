@@ -3,11 +3,11 @@
 ## Resolution contract
 
 A trusted adapter validates authentication before calling `ICampusIdentity.ResolveAsync`.
-The MCP policy still requires the exact identity read scope. Only the optional
+The MCP policy requires the effective realm role `campus:identity:read`. For identity lookup only the optional
 `institution` argument comes from tool input. The validated issuer and single
 subject form an exact, case-sensitive key. Runtime IdentitySubject trims
 identifiers, so Campus keeps the external pair intact alongside the durable
-principal. Client, correlation and session identifiers stay in request memory.
+principal. Identity lookup keeps client, correlation and session identifiers in request memory. Successful workflow commands retain client and correlation in the institutional audit.
 The register uses Runtime IdentityState and deployment InstitutionId strings.
 
 | resolution | Meaning |
@@ -24,10 +24,12 @@ Only Active yields a ParticipationContext. Campus returns registration metadata
 internally. MCP projects the caller's claims, resolution, principal ID and state,
 and matching participant ID, institution, classification, state and relationship
 IDs. It excludes other participants' profiles, other bindings and audit records.
-The three transport tools remain available under the existing scope.
-Future application operations must resolve again and submit the context,
-requested capability and resource to Governance for an explicit mandate decision.
-No current outcome, role in accountability, tool or scope grants that authority.
+For scoped calls the [MCP gateway](../src/Tools/Aetheric.Campus.Mcp/README.md)
+forwards the validated bearer to the institutional workflow host. The host
+resolves the identity independently and checks active affiliation, exact realm
+permissions and current controls. Neither sponsorship nor an operator link
+authorizes impersonation or a proxy ballot.
+
 
 ## Aggregate and storage
 
