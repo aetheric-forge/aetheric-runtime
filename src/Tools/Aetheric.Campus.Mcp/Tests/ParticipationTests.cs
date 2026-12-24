@@ -25,6 +25,27 @@ public sealed class ParticipationTests : IDisposable
         new Admit(member, agent, "one", "Agent", "example", sponsor, sponsor));
 
     [Fact]
+    public async Task SponsoredAdmissionLinksSyncedSubjectWithoutReplacingMcp()
+    {
+        var revision = await Seed();
+        var target = Guid.NewGuid();
+        var synced = new ExternalIdentity("https://issuer.example/realms/test", "directory-subject");
+        var request = new Administration.AgentAdmission(agent, Guid.NewGuid(), "external-relations",
+            "Agent", target, null, synced);
+        Task<int> Run(Administration.AgentAdmission input) =>
+            Administration.AdmitAgentAsync(directory.FullName, revision, input, default);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Run(request with { Sponsor = sponsor }));
+        Assert.Equal(UnknownPrincipal, (await Lookup("external-relations", synced)).Status);
+        revision = await Apply(revision, new Admit(target, human, "external-relations", "Sponsor", "", null, null));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Run(request with { PrincipalId = human }));
+        revision = await Run(request);
+        Assert.Equal(agent, (await Lookup("external-relations", synced)).Context!.Principal.Id);
+        Assert.Equal(request.ParticipantId, (await Lookup("external-relations")).Context!.Participant.Id);
+        Assert.Equal(member, (await Lookup("one")).Context!.Participant.Id);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Run(request));
+    }
+
+    [Fact]
     public async Task BindingsAreExactUniqueAndAtomic()
     {
         await Seed();
