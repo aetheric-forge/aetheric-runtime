@@ -49,7 +49,8 @@ headers["MCP-Protocol-Version"] = server["protocolVersion"]
 rpc("notifications/initialized", {})
 expected = {"campus_ping": "pong", "campus_whoami": None,
             "campus_capabilities": None}
-assert sorted(tool["name"] for tool in rpc("tools/list", {}, 2)["tools"]) == sorted(expected)
+tools = [*expected, "campus_query", "campus_execute"]
+assert sorted(tool["name"] for tool in rpc("tools/list", {}, 2)["tools"]) == sorted(tools)
 for number, (name, answer) in enumerate(expected.items(), 3):
     result = rpc("tools/call", {"name": name, "arguments": {}}, number)
     assert not result.get("isError")
@@ -60,7 +61,7 @@ for number, (name, answer) in enumerate(expected.items(), 3):
         assert identity["resolution"]
     elif name == "campus_capabilities":
         capabilities = json.loads(text)
-        assert sorted(capabilities["tools"]) == sorted(expected)
+        assert sorted(capabilities["tools"]) == sorted(tools)
         assert capabilities["institutionalPermissions"] == "NotEvaluated"
     else:
         assert text == answer

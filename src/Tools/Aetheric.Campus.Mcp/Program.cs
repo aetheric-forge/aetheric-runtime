@@ -37,6 +37,7 @@ builder.Services.AddAuthorizationBuilder()
         .RequireAssertion(context => context.User.Identity is System.Security.Claims.ClaimsIdentity identity &&
             RealmRoles.Read(identity).Contains("campus:identity:read", StringComparer.Ordinal)));
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<WorkflowClient>();
 builder.Services.AddSingleton<ICampusIdentity>(_ => new CampusIdentity(builder.Configuration["Campus:Journal"]));
 builder.Services.AddMcpServer()
     .WithHttpTransport(options => options.Stateless = true)
@@ -67,12 +68,29 @@ internal sealed class CampusTools
     public static string Ping() => "pong";
 
     [McpServerTool(Name = "campus_capabilities", ReadOnly = true)]
-    [Description("List transport tools. Governance permissions are unevaluated.")]
-    public static object Capabilities() => new
+    [Description("Supply an institution to discover currently authorized capabilities and targets. Omit for transport tools.")]
+    public static async Task<object> Capabilities(IHttpContextAccessor accessor, WorkflowClient workflow,
+        CancellationToken cancellationToken, string? institution = null)
     {
-        tools = new[] { "campus_ping", "campus_capabilities", "campus_whoami" },
-        institutionalPermissions = "NotEvaluated"
-    };
+        if (institution == null) return new
+        {
+            tools = new[] { "campus_ping", "campus_capabilities", "campus_whoami", "campus_query", "campus_execute" },
+            institutionalPermissions = "NotEvaluated"
+        };
+        return await workflow.Call(accessor.HttpContext!, WorkflowClient.Operation.Discover, institution, cancellationToken);
+    }
+
+    [McpServerTool(Name = "campus_query", ReadOnly = true)]
+    [Description("Inspect an authorized query by its discovered capability name in the same institution.")]
+    public static Task<object> Query(IHttpContextAccessor accessor, WorkflowClient workflow, string institution,
+        string capability, CancellationToken cancellationToken) =>
+        workflow.Call(accessor.HttpContext!, WorkflowClient.Operation.Query, institution, cancellationToken, capability);
+
+    [McpServerTool(Name = "campus_execute", ReadOnly = false, Destructive = true, Idempotent = false)]
+    [Description("Commit a discovered command with Version, Action, Id and action fields. Refresh before retrying.")]
+    public static Task<object> Execute(IHttpContextAccessor accessor, WorkflowClient workflow, string institution,
+        string capability, System.Text.Json.JsonElement command, CancellationToken cancellationToken) =>
+        workflow.Call(accessor.HttpContext!, WorkflowClient.Operation.Execute, institution, cancellationToken, capability, command);
 
     [McpServerTool(Name = "campus_whoami", ReadOnly = true)]
     [Description("Resolve your institutional identity. Supply institution when multiple affiliations exist.")]

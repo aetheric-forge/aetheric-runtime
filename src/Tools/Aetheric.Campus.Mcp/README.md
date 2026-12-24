@@ -12,7 +12,9 @@ realm permission `campus:identity:read` in the multivalued `realm_access.roles` 
 `campus_whoami` tool returns JSON with the validated `sub`, `azp` and
 `scope`. The optional institution argument selects an affiliation. See
 [resolution and offline registration](../../../docs/CAMPUS-PARTICIPATION.md).
-Capabilities reports transport tools and unevaluated institutional permissions.
+Without an institution, `campus_capabilities` lists transport tools and makes
+no authority claim. With an institution it asks the workflow owner for the
+caller's current capabilities.
 
 ## Bridge
 
@@ -45,4 +47,41 @@ For an optional live smoke check, start `dotnet run -c Release --no-build` and r
 unauthenticated and forbidden requests first. At the hidden prompt supply
 a short-lived access token for the bridge client, never the client secret.
 The server needs access to issuer metadata and signing keys. The script
-checks initialization, notifications, tool discovery and all three tools.
+checks initialization, notifications, tool discovery and the three unscoped calls.
+
+## Institutional operations
+
+Configure `Campus__WorkflowEndpoint` with the trusted Admin HTTPS origin.
+Use an internal HTTP/2 route with a trusted certificate and no redirects.
+This is a bearer destination. Keep it under deployment control. The original
+access token must have both `campus-mcp` and `campus-governance` audiences.
+No token, actor override, endpoint or delegation is accepted as a tool argument.
+Missing configuration leaves identity calls working and scoped calls unavailable.
+
+With the standard deployment keys, use these read-only tool arguments.
+
+| Tool | Arguments |
+| --- | --- |
+| campus_capabilities | `{"institution":"governance"}` |
+| campus_query | `{"institution":"governance","capability":"governance.councils"}` |
+| campus_capabilities | `{"institution":"external-relations"}` |
+| campus_query | `{"institution":"external-relations","capability":"federation.actions"}` |
+
+Discovery returns `result.Version` and `result.capabilities`. Use the exact
+`Definition.Name`, institution and target from this response. Only currently
+authorized operations appear. Query results contain `Version` and `data`.
+For an explicitly approved change, `campus_execute` accepts institution,
+capability and a command object matching the advertised Input. Use a listed Id
+(the zero UUID for creation), the exact Action and the discovered Version.
+Principal denotes the target of an appointment change, never the caller.
+The result includes the new version and Target.
+
+Check for an `error` field before consuming `result`. Both carry a top-level
+`correlation` UUID. PermissionDenied covers inaccessible targets and actions.
+FailedPrecondition indicates a conflict. InvalidArgument indicates malformed input.
+After a timeout or lost response, inspect state before doing anything further.
+Correlation identifies a call and gives no replay guarantee.
+
+The wire contract in workflow.proto matches Admin's Workflow/workflow.proto.
+Compare both files before release. Keep the bridge's fixed public HTTPS route.
+Only the gateway-to-owner hop uses gRPC.
