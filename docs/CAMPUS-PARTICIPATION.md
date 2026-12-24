@@ -108,3 +108,34 @@ Verify campus_whoami returns Active and the approved IDs in the target environme
 Keep the existing HTTPS issuer discovery, private loopback bridge and Host and
 Origin restrictions. Build the image from repository root with
 `docker build -f src/Tools/Aetheric.Campus.Mcp/Dockerfile -t campus-mcp .`.
+
+## Admit an existing Campus agent to another office
+
+On the journal host, prepare a private admission.json with verified identifiers.
+Sponsor and optional Operator are active participant UUIDs in the target institution.
+Generate a fresh participant UUID. Reuse the existing agent principal.
+
+```json
+{
+  "PrincipalId": "<existing agent principal UUID>",
+  "ParticipantId": "<fresh UUID>",
+  "Institution": "external-relations",
+  "DisplayName": "Athena",
+  "Sponsor": "<approved External Relations participant UUID>",
+  "Operator": null,
+  "SyncedIdentity": null
+}
+```
+
+```sh
+dotnet src/Tools/Aetheric.Campus.Admin/bin/Release/net10.0/Aetheric.Campus.Admin.dll \
+  "${CAMPUS_DIR:?}" "${EXPECTED_REVISION:?}" admit-agent < admission.json
+```
+
+Leave SyncedIdentity null for an existing binding. To add an identity already
+synced from LDAP, provide an object with Issuer and Subject verified in Keycloak.
+The administrator must verify ownership. The writer checks for collisions and
+commits binding and admission together. It does not query LDAP or Keycloak.
+Never match by name, email, LDAP DN or client ID. For later sync use bind alone.
+Verify campus_whoami with an explicit institution. The MCP service account and
+the synced user may have different subjects. Assign permissions separately.
