@@ -85,3 +85,7 @@ Correlation identifies a call and gives no replay guarantee.
 The wire contract in workflow.proto matches Admin's Workflow/workflow.proto.
 Compare both files before release. Keep the bridge's fixed public HTTPS route.
 Only the gateway-to-owner hop uses gRPC.
+
+## Institution owner routing
+
+Set `Campus__WorkflowOwners__<institution-id>` to a trusted HTTPS gRPC origin to route all three operations for that exact institution. For the World Forge pilot use `Campus__WorkflowOwners__world-forge` with the full Campus Web gRPC origin. Unmapped institutions continue to use `Campus__WorkflowEndpoint`. Only deployment configuration can choose an origin. The original bearer token goes to that owner, so verify the origin, trust chain and token audiences before enabling it. There is no fallback after an owner error. The owner discovers its own mounted capabilities and enforces authorization on every call.
