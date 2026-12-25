@@ -141,3 +141,9 @@ commits binding and admission together. It does not query LDAP or Keycloak.
 Never match by name, email, LDAP DN or client ID. For later sync use bind alone.
 Verify campus_whoami with an explicit institution. The MCP service account and
 the synced user may have different subjects. Assign permissions separately.
+
+## Institutional operation checks
+
+Use `ICampusIdentity.ResolveParticipantAsync(authentication, institution, ct)` for actions open to human and agentic participants. Construct Authentication from the trusted adapter and supply the institution from the operation. A null context or failed lookup must deny the action. Check the action permission and resource scope separately. Use the returned principal for authorship and preserve the participant and authentication for audit. Resolve again on each operation.
+
+Keep `ResolveAsync` for identity diagnostics such as campus_whoami, which must distinguish inactive, missing and ambiguous affiliations. Service principals may resolve for diagnostics but cannot pass the institutional operation check.

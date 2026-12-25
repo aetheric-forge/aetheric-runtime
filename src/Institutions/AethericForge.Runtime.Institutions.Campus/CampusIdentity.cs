@@ -61,3 +61,21 @@ public sealed class CampusIdentity(string? journalPath) : ICampusIdentity
         return new(ResolutionStatus.Active, principal, participant, new(authentication, principal, participant));
     }
 }
+
+/// <summary>Institutional participation only. Callers must also enforce operation permissions.</summary>
+public static class InstitutionalParticipation
+{
+    public static async Task<ParticipationContext?> ResolveParticipantAsync(this ICampusIdentity campus,
+        Authentication authentication, string institution, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(institution)) return null;
+        var resolution = await campus.ResolveAsync(authentication, institution, ct);
+        return resolution is { Status: ResolutionStatus.Active, Context: { } context }
+            && context.Authentication == authentication
+            && context.Principal is { State: IdentityState.Active, Kind: PrincipalKind.Human or PrincipalKind.Agentic }
+            && context.Participant.State == IdentityState.Active
+            && context.Participant.PrincipalId == context.Principal.Id
+            && context.Participant.Classification == context.Principal.Kind
+            && context.Participant.Institution == institution ? context : null;
+    }
+}
