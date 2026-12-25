@@ -26,7 +26,7 @@ internal sealed class WorkflowClient : IDisposable
         });
     }
 
-    internal GrpcChannel? Owner(string institution) => owners.GetValueOrDefault(institution, fallback);
+    internal GrpcChannel? Owner(string institution) => owners.TryGetValue(institution, out var owner) ? owner : fallback;
 
     public enum Operation { Discover, Query, Execute }
 
