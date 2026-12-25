@@ -5,19 +5,28 @@ using System.Text.Json;
 
 internal sealed class WorkflowClient : IDisposable
 {
-    readonly GrpcChannel? channel;
+    readonly GrpcChannel? fallback;
+    readonly Dictionary<string, GrpcChannel> owners = new(StringComparer.Ordinal);
 
     public WorkflowClient(IConfiguration config)
     {
-        if (config["Campus:WorkflowEndpoint"] is not { Length: > 0 } address) return;
-        var uri = new Uri(address);
-        if (uri.Scheme != Uri.UriSchemeHttps || uri.UserInfo != "" || uri.PathAndQuery != "/" || uri.Fragment != "")
+        if (config["Campus:WorkflowEndpoint"] is { Length: > 0 } address) fallback = Connect(address);
+        foreach (var owner in config.GetSection("Campus:WorkflowOwners").GetChildren())
+            owners.Add(owner.Key, Connect(owner.Value ?? throw new InvalidOperationException("Missing workflow owner.")));
+    }
+
+    static GrpcChannel Connect(string address)
+    {
+        var uri = new Uri(address, UriKind.Absolute);
+        if (uri.Scheme != Uri.UriSchemeHttps || uri.UserInfo != "" || uri.PathAndQuery != "/" || uri.Fragment != "" || uri.Query != "")
             throw new InvalidOperationException("WorkflowEndpoint requires an HTTPS origin.");
-        channel = GrpcChannel.ForAddress(uri, new GrpcChannelOptions {
+        return GrpcChannel.ForAddress(uri, new GrpcChannelOptions {
             HttpHandler = new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false },
             DisposeHttpClient = true
         });
     }
+
+    internal GrpcChannel? Owner(string institution) => owners.TryGetValue(institution, out var owner) ? owner : fallback;
 
     public enum Operation { Discover, Query, Execute }
 
@@ -26,9 +35,12 @@ internal sealed class WorkflowClient : IDisposable
     {
         var correlation = Guid.NewGuid().ToString("D");
         object Failure(StatusCode error) => new { correlation, error = error.ToString() };
-        if (channel == null) return Failure(StatusCode.Unavailable);
+
         if (string.IsNullOrWhiteSpace(institution) || operation != Operation.Discover && string.IsNullOrWhiteSpace(capability))
             return Failure(StatusCode.InvalidArgument);
+        // Never retry an owner's denial or outage against a different authority.
+        var channel = Owner(institution);
+        if (channel == null) return Failure(StatusCode.Unavailable);
         var request = new Request { Institution = institution, Capability = capability, Correlation = correlation,
             CommandJson = command?.GetRawText() ?? "" };
         var client = new InstitutionalWorkflow.InstitutionalWorkflowClient(channel);
@@ -51,5 +63,9 @@ internal sealed class WorkflowClient : IDisposable
         catch (JsonException) { return Failure(StatusCode.DataLoss); }
     }
 
-    public void Dispose() => channel?.Dispose();
+    public void Dispose()
+    {
+        fallback?.Dispose();
+        foreach (var owner in owners.Values) owner.Dispose();
+    }
 }
