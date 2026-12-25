@@ -25,6 +25,28 @@ public sealed class ParticipationTests : IDisposable
         new Admit(member, agent, "one", "Agent", "example", sponsor, sponsor));
 
     [Fact]
+    public async Task InstitutionalOperationsRequireActiveHumanOrAgentAtTarget()
+    {
+        var service = Guid.NewGuid();
+        var revision = await Seed();
+        revision = await Apply(revision, new BindIdentity(human, new("test", "human")),
+            new RegisterPrincipal(service, PrincipalKind.Service), new BindIdentity(service, new("test", "service")),
+            new Admit(Guid.NewGuid(), service, "one", "Service", "", null, null));
+        var campus = new CampusIdentity(PathName);
+        Task<ParticipationContext?> Actor(string subject, string institution = "one") =>
+            campus.ResolveParticipantAsync(new(new("test", subject), "client", null, "trace"), institution, default);
+        Assert.Equal(human, (await Actor("human"))!.Principal.Id);
+        Assert.Equal(agent, (await Actor("subject"))!.Principal.Id);
+        Assert.Null(await Actor("service"));
+        Assert.Null(await Actor("missing"));
+        Assert.Null(await Actor("subject", ""));
+        Assert.Null(await Actor("subject", "two"));
+        await Apply(revision, new ChangePrincipal(agent, Suspended), new ChangeParticipant(sponsor, Suspended));
+        Assert.Null(await Actor("subject"));
+        Assert.Null(await Actor("human"));
+    }
+
+    [Fact]
     public async Task SponsoredAdmissionLinksSyncedSubjectWithoutReplacingMcp()
     {
         var revision = await Seed();

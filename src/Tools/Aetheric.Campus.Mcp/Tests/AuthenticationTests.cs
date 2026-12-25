@@ -128,6 +128,30 @@ public class AuthenticationTests : IDisposable
     }
 
     [Fact]
+    public async Task WhoAmIResolvesSponsoredAgentInWorldForge()
+    {
+        var human = Guid.NewGuid();
+        var sponsor = Guid.NewGuid();
+        var agent = Guid.NewGuid();
+        var member = Guid.NewGuid();
+        const string institution = "world-forge";
+        await Administration.ApplyAsync(directory.FullName, 0, [
+            new RegisterPrincipal(human, PrincipalKind.Human),
+            new Admit(sponsor, human, institution, "Sponsor", "", null, null),
+            new RegisterPrincipal(agent, PrincipalKind.Agentic),
+            new BindIdentity(agent, new(Issuer, "test-sub")),
+            new Admit(member, agent, institution, "Agent", "", sponsor, null)
+        ], default);
+        var identity = await Call(arguments: new { institution });
+        Assert.Equal("Active", identity.GetProperty("resolution").GetString());
+        Assert.Equal(agent, identity.GetProperty("principalId").GetGuid());
+        var participation = identity.GetProperty("participant");
+        Assert.Equal(member, participation.GetProperty("id").GetGuid());
+        Assert.Equal("Agentic", participation.GetProperty("classification").GetString());
+        Assert.Equal(sponsor, participation.GetProperty("sponsor").GetGuid());
+    }
+
+    [Fact]
     public async Task AuthenticationDoesNotRegisterOrAuthorize()
     {
         await Administration.ApplyAsync(directory.FullName, 0, [
