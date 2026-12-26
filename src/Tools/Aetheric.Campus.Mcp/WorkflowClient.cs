@@ -6,6 +6,11 @@ using System.Text.Json;
 internal sealed class WorkflowClient : IDisposable
 {
     readonly GrpcChannel? fallback;
+    internal WorkflowClient(string institution, GrpcChannel owner, GrpcChannel? fallback = null)
+    {
+        owners.Add(institution, owner);
+        this.fallback = fallback;
+    }
     readonly Dictionary<string, GrpcChannel> owners = new(StringComparer.Ordinal);
 
     public WorkflowClient(IConfiguration config)
@@ -57,6 +62,8 @@ internal sealed class WorkflowClient : IDisposable
             };
             var reply = await call.ResponseAsync;
             if (reply.Correlation != correlation) return Failure(StatusCode.DataLoss);
+            if (reply.ApplicationCode.Length != 0)
+                return new { correlation, error = reply.Conflict ? "ApplicationConflict" : "ApplicationValidation", code = reply.ApplicationCode };
             return new { correlation, result = JsonSerializer.Deserialize<JsonElement>(reply.ResultJson) };
         }
         catch (RpcException e) { return Failure(e.StatusCode); }
