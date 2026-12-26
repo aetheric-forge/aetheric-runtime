@@ -11,6 +11,7 @@
     <PackageReference Include="Grpc.Tools" Version="2.76.0" PrivateAssets="All" />
     <Protobuf Include="workflow.proto" GrpcServices="Client" />
     <InternalsVisibleTo Include="Campus.Tests" />
+    <InternalsVisibleTo Include="AethericForge.Web.Tests" />
     <ProjectReference Include="../../Institutions/AethericForge.Runtime.Institutions.Campus/AethericForge.Runtime.Institutions.Campus.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />

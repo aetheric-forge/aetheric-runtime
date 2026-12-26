@@ -12,11 +12,14 @@ message Request {
   string institution = 1;
   string capability = 2;
   string correlation = 3;
-  // Existing versioned workflow Command JSON, including target Id and Action.
+  // JSON object for Query arguments or Execute command. Empty for parameterless queries.
   string command_json = 4;
 }
 
 message Reply {
   string correlation = 1;
   string result_json = 2;
+  // Optional public application error code on a failed invocation.
+  string application_code = 3;
+  bool conflict = 4;
 }

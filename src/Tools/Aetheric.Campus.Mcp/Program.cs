@@ -81,7 +81,7 @@ internal sealed class CampusTools
     public static string Ping() => "pong";
 
     [McpServerTool(Name = "campus_capabilities", ReadOnly = true)]
-    [Description("Supply an institution to discover currently authorized capabilities and targets. Omit for transport tools.")]
+    [Description("Supply an institution to discover eligible capabilities and contracts. Invocation requires fresh authorization. Omit for transport tools.")]
     public static async Task<object> Capabilities(IHttpContextAccessor accessor, WorkflowClient workflow,
         CancellationToken cancellationToken, string? institution = null)
     {
@@ -94,13 +94,13 @@ internal sealed class CampusTools
     }
 
     [McpServerTool(Name = "campus_query", ReadOnly = true)]
-    [Description("Inspect an authorized query by its discovered capability name in the same institution.")]
+    [Description("Run a discovered query. Supply parameters as described by its input contract.")]
     public static Task<object> Query(IHttpContextAccessor accessor, WorkflowClient workflow, string institution,
-        string capability, CancellationToken cancellationToken) =>
-        workflow.Call(accessor.HttpContext!, WorkflowClient.Operation.Query, institution, cancellationToken, capability);
+        string capability, CancellationToken cancellationToken, System.Text.Json.JsonElement? parameters = null) =>
+        workflow.Call(accessor.HttpContext!, WorkflowClient.Operation.Query, institution, cancellationToken, capability, parameters);
 
     [McpServerTool(Name = "campus_execute", ReadOnly = false, Destructive = true, Idempotent = false)]
-    [Description("Commit a discovered command with Version, Action, Id and action fields. Refresh before retrying.")]
+    [Description("Submit the discovered command object once. Follow its operation ID and retry constraints.")]
     public static Task<object> Execute(IHttpContextAccessor accessor, WorkflowClient workflow, string institution,
         string capability, System.Text.Json.JsonElement command, CancellationToken cancellationToken) =>
         workflow.Call(accessor.HttpContext!, WorkflowClient.Operation.Execute, institution, cancellationToken, capability, command);

@@ -203,6 +203,7 @@ public class AuthenticationTests : IDisposable
         var replies = new[] {
             await Call("campus_capabilities", new { institution }),
             await Call("campus_query", new { institution, capability = "governance.councils" }),
+            await Call("campus_query", new { institution, capability = "governance.councils", parameters = new { limit = 2 } }),
             await Call("campus_execute", new { institution, capability = "governance.create",
                 command = new { Version = 0, Action = "create" } })
         };
