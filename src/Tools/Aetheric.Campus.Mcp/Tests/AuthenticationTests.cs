@@ -41,11 +41,14 @@ public class AuthenticationTests : IDisposable
         var now = DateTime.UtcNow;
         var claims = new Dictionary<string, object> { ["sub"] = "test-sub", ["azp"] = "test-client" };
         claims["scope"] = scenario == "scope only" ? "campus:identity:read" : Scope;
-        if (scenario == "legacy claim")
+        if (scenario is "/forge-admins" or "forge-admins" or "/unit/forge-admins" or "/forge-admin")
+            claims["groups"] = new[] { scenario };
+        else if (scenario == "legacy claim")
             claims["campus_permission"] = new[] { "campus:identity:read" };
         else if (scenario is not ("missing permission" or "scope only"))
             claims["realm_access"] = scenario switch
             {
+                "admin role only" => new Dictionary<string, object> { ["roles"] = new[] { "forge-admin", "forge-admins" } },
                 "scalar roles" => new Dictionary<string, object> { ["roles"] = "campus:identity:read" },
                 "permission only" => new Dictionary<string, object> { ["roles"] = new[] { "campus:identity:read" } },
                 "composite only" => new Dictionary<string, object> { ["roles"] = new[] { "campus-member" } },
@@ -75,6 +78,9 @@ public class AuthenticationTests : IDisposable
     [InlineData("audience", 401)]
     [InlineData("scalar roles", 403)]
     [InlineData("legacy claim", 403)]
+    [InlineData("/unit/forge-admins", 403)]
+    [InlineData("/forge-admin", 403)]
+    [InlineData("admin role only", 403)]
     [InlineData("permission only", 403)]
     [InlineData("composite only", 403)]
     [InlineData("scope only", 403)]
@@ -90,6 +96,16 @@ public class AuthenticationTests : IDisposable
             using var response = await client.PostAsJsonAsync("/mcp", new { jsonrpc = "2.0", id = 1, method });
             Assert.Equal((HttpStatusCode)status, response.StatusCode);
         }
+    }
+
+    [Theory]
+    [InlineData("/forge-admins")]
+    [InlineData("forge-admins")]
+    public async Task AdministratorGroupEntersWithoutRealmRoles(string group)
+    {
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token(group));
+        using var response = await client.PostAsJsonAsync("/mcp", new { jsonrpc = "2.0", id = 1, method = "tools/list" });
+        response.EnsureSuccessStatusCode();
     }
 
     [Fact]

@@ -7,7 +7,7 @@ initialization and notifications, require a signed, unexpired bearer JWT from
 `campus-mcp`. ASP.NET Core uses HTTPS discovery and issuer signing keys.
 Keep clocks synchronized because lifetime validation uses zero skew.
 
-Missing or invalid credentials return 401. A valid token without the exact
+Missing or invalid credentials return 401. Outside the root group, a valid token without the exact
 realm permission `campus:identity:read` in the multivalued `realm_access.roles` claim returns 403. The
 `campus_whoami` tool returns JSON with the validated `sub`, `azp` and
 `scope`. The optional institution argument selects an affiliation. See
@@ -92,8 +92,15 @@ Set `Campus__WorkflowOwners__<institution-id>` to a trusted HTTPS gRPC origin to
 
 ## Campus entry migration
 
+The Keycloak root group satisfies the MCP entry check without either
+realm permission. Map full group paths into the signed access token.
+The existing group values `/forge-admins` and `forge-admins` are accepted
+exactly. Realm roles with those names grant no exception. Keep all
+credential checks and the downstream owner's operation authorization.
+Refresh credentials when membership changes.
+
 `Campus__RequireMemberRole=true` additionally requires the exact effective
-`campus-member` realm role on every MCP request. The default is off.
+`campus-member` realm role on ordinary MCP requests. The default is off.
 Retain `campus:identity:read`, the existing audience and individual tool
 checks. Verify both roles in fresh tokens and coordinate activation with
 the Web host's matching setting (see Web docs/MODULE-QUERIES.md).

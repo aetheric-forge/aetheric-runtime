@@ -39,6 +39,8 @@ builder.Services.AddAuthorizationBuilder()
         .RequireAssertion(context =>
         {
             if (context.User.Identities.ToArray() is not [var identity]) return false;
+            if (identity.IsAuthenticated && identity.FindAll("groups").Any(c => c.Value is "/forge-admins" or "forge-admins"))
+                return true;
             var roles = RealmRoles.Read(identity);
             if (!roles.Contains("campus:identity:read", StringComparer.Ordinal)) return false;
             var member = roles.Contains("campus-member", StringComparer.Ordinal);
