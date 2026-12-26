@@ -25,7 +25,7 @@ public class AuthenticationTests : IDisposable
     public AuthenticationTests()
     {
         factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
-            builder.UseSetting("Campus:WorkflowEndpoint", "").UseSetting("Campus:Journal", Path.Combine(directory.FullName, "participation.json")).ConfigureServices(services => services.Configure<JwtBearerOptions>("Bearer", options =>
+            builder.UseSetting("Campus:RequireMemberRole", "true").UseSetting("Campus:WorkflowEndpoint", "").UseSetting("Campus:Journal", Path.Combine(directory.FullName, "participation.json")).ConfigureServices(services => services.Configure<JwtBearerOptions>("Bearer", options =>
                 options.Configuration = new OpenIdConnectConfiguration
                 {
                     Issuer = Issuer,
@@ -47,6 +47,7 @@ public class AuthenticationTests : IDisposable
             claims["realm_access"] = scenario switch
             {
                 "scalar roles" => new Dictionary<string, object> { ["roles"] = "campus:identity:read" },
+                "permission only" => new Dictionary<string, object> { ["roles"] = new[] { "campus:identity:read" } },
                 "composite only" => new Dictionary<string, object> { ["roles"] = new[] { "campus-member" } },
                 "similar permission" => new Dictionary<string, object> { ["roles"] = new[] { "campus:identity:reader" } },
                 _ => new Dictionary<string, object> { ["roles"] = new[] { "campus-member", "campus:identity:read" } }
@@ -74,6 +75,7 @@ public class AuthenticationTests : IDisposable
     [InlineData("audience", 401)]
     [InlineData("scalar roles", 403)]
     [InlineData("legacy claim", 403)]
+    [InlineData("permission only", 403)]
     [InlineData("composite only", 403)]
     [InlineData("scope only", 403)]
     [InlineData("missing permission", 403)]
@@ -88,6 +90,18 @@ public class AuthenticationTests : IDisposable
             using var response = await client.PostAsJsonAsync("/mcp", new { jsonrpc = "2.0", id = 1, method });
             Assert.Equal((HttpStatusCode)status, response.StatusCode);
         }
+    }
+
+    [Fact]
+    public async Task DisabledGatePreservesIdentityOnlyAccess()
+    {
+        using var legacy = factory.WithWebHostBuilder(builder =>
+            builder.UseSetting("Campus:RequireMemberRole", "false"));
+        using var caller = legacy.CreateClient();
+        caller.DefaultRequestHeaders.Accept.ParseAdd("application/json, text/event-stream");
+        caller.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token("permission only"));
+        using var response = await caller.PostAsJsonAsync("/mcp", new { jsonrpc = "2.0", id = 1, method = "tools/list" });
+        response.EnsureSuccessStatusCode();
     }
 
     async Task<JsonElement> Call(string name = "campus_whoami", object? arguments = null)

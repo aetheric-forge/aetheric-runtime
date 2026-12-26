@@ -31,11 +31,14 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ClockSkew = TimeSpan.Zero
         };
     });
+var requireMember = builder.Configuration.GetValue<bool>("Campus:RequireMemberRole");
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy("CampusIdentity", policy => policy
         .RequireAuthenticatedUser()
         .RequireAssertion(context => context.User.Identity is System.Security.Claims.ClaimsIdentity identity &&
-            RealmRoles.Read(identity).Contains("campus:identity:read", StringComparer.Ordinal)));
+            RealmRoles.Read(identity) is var roles &&
+            roles.Contains("campus:identity:read", StringComparer.Ordinal) &&
+            (!requireMember || roles.Contains("campus-member", StringComparer.Ordinal))));
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<WorkflowClient>();
 builder.Services.AddSingleton<ICampusIdentity>(_ => new CampusIdentity(builder.Configuration["Campus:Journal"]));
