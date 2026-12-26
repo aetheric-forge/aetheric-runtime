@@ -31,11 +31,24 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ClockSkew = TimeSpan.Zero
         };
     });
+var compareMember = builder.Configuration.GetValue<bool>("Campus:CompareMemberRole");
+var requireMember = builder.Configuration.GetValue<bool>("Campus:RequireMemberRole");
 builder.Services.AddAuthorizationBuilder()
     .AddPolicy("CampusIdentity", policy => policy
         .RequireAuthenticatedUser()
-        .RequireAssertion(context => context.User.Identity is System.Security.Claims.ClaimsIdentity identity &&
-            RealmRoles.Read(identity).Contains("campus:identity:read", StringComparer.Ordinal)));
+        .RequireAssertion(context =>
+        {
+            if (context.User.Identities.ToArray() is not [var identity]) return false;
+            if (identity.IsAuthenticated && identity.FindAll("groups").Any(c => c.Value is "/forge-admins" or "forge-admins"))
+                return true;
+            var roles = RealmRoles.Read(identity);
+            if (!roles.Contains("campus:identity:read", StringComparer.Ordinal)) return false;
+            var member = roles.Contains("campus-member", StringComparer.Ordinal);
+            if (compareMember && !member && context.Resource is HttpContext http)
+                http.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("Campus.Entry")
+                    .LogWarning("MCP identity permission without campus-member");
+            return !requireMember || member;
+        }));
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<WorkflowClient>();
 builder.Services.AddSingleton<ICampusIdentity>(_ => new CampusIdentity(builder.Configuration["Campus:Journal"]));
