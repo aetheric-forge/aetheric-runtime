@@ -97,3 +97,8 @@ Set `Campus__WorkflowOwners__<institution-id>` to a trusted HTTPS gRPC origin to
 Retain `campus:identity:read`, the existing audience and individual tool
 checks. Verify both roles in fresh tokens and coordinate activation with
 the Web host's matching setting (see Web docs/MODULE-QUERIES.md).
+
+Before enforcing membership, enable `Campus__CompareMemberRole=true` to
+warn under Campus.Entry when callers with the identity permission lack the
+entry role. This defaults off and leaves the authorization result unchanged.
+The comparison message contains no subject, token or tool arguments.

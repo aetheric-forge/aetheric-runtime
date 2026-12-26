@@ -96,7 +96,7 @@ public class AuthenticationTests : IDisposable
     public async Task DisabledGatePreservesIdentityOnlyAccess()
     {
         using var legacy = factory.WithWebHostBuilder(builder =>
-            builder.UseSetting("Campus:RequireMemberRole", "false"));
+            builder.UseSetting("Campus:CompareMemberRole", "true").UseSetting("Campus:RequireMemberRole", "false"));
         using var caller = legacy.CreateClient();
         caller.DefaultRequestHeaders.Accept.ParseAdd("application/json, text/event-stream");
         caller.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Token("permission only"));
